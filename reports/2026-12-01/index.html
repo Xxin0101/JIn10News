@@ -1,0 +1,488 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>金十-Brent滚动日报（缓存复盘版）</title>
+<style>
+:root{color-scheme:light;--ink:#172033;--muted:#64748b;--line:#dfe6ef;--soft:#f6f8fb;--news:#2563eb;--up:#c2413b;--down:#1b7f5a}
+*{box-sizing:border-box}body{margin:0;padding:34px 24px;background:#f3f6fa;color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei',sans-serif;line-height:1.62;overflow-x:hidden}
+.report-shell{max-width:1320px;margin:0 auto;padding:42px 48px 34px;background:#fff;border:1px solid #e4eaf1;border-radius:22px;box-shadow:0 18px 48px rgba(15,23,42,.07)}
+h1{margin:0;color:#0f2747;font-size:30px;line-height:1.25;letter-spacing:-.02em}.report-meta{margin:10px 0 28px}.report-meta p{margin:2px 0;color:var(--muted);font-size:14px}
+h2{margin:0;color:#152a46;font-size:19px;line-height:1.35}.section-title{margin:30px 0 12px}p{margin:8px 0;color:#334155}blockquote{margin:16px 0;padding:10px 14px;border-left:3px solid #94a3b8;background:var(--soft);color:#475569}
+a{color:#165dcc;text-underline-offset:3px}ul{margin:8px 0;padding-left:22px}li{margin:8px 0}
+.executive-summary{margin:22px 0 16px;padding:20px 24px;border:1px solid #cbdcf1;border-left:4px solid var(--news);border-radius:14px;background:#f8fbff}.executive-summary h2{margin-bottom:10px}.executive-summary ul{margin-bottom:0}.executive-summary li{color:#273a55}
+.forecast-card{margin:18px 0 22px;padding:24px;border:1px solid #7aa7e6;border-radius:18px;background:linear-gradient(145deg,#eef6ff 0%,#f8fbff 56%,#fff 100%);box-shadow:0 14px 30px rgba(37,99,235,.10)}.forecast-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:16px}.forecast-heading h2{font-size:23px;color:#123d73}.forecast-kicker{display:block;margin-bottom:4px;color:#2563eb;font-size:11px;font-weight:800;letter-spacing:.14em}.confidence-badge{display:inline-flex;padding:6px 11px;border-radius:999px;background:#173f7a;color:#fff;font-size:12px;font-weight:800}.forecast-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.forecast-metric{padding:13px 14px;border:1px solid #c5daf5;border-radius:12px;background:rgba(255,255,255,.84)}.forecast-metric span{display:block;margin-bottom:5px;color:#5a7090;font-size:12px}.forecast-metric strong{display:block;color:#143960;font-size:15px}.forecast-note{margin:12px 0 0;color:#496581;font-size:13px}.forecast-evidence-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:16px}.forecast-evidence-grid>div{padding:13px 14px;border-top:1px solid #c9dcf4}.forecast-evidence-grid h3{margin:0 0 5px;color:#234d7d;font-size:14px}.forecast-evidence-grid ul{margin:0}.forecast-evidence-grid li{color:#405773;font-size:13px}
+.important-news-section{margin:22px 0;padding:22px;border:1px solid var(--line);border-radius:16px;background:#fbfcfe}.important-news-section>h2{margin-bottom:5px}.important-news-intro{margin:0 0 14px;color:#66768b;font-size:13px}.important-news-item{padding:15px 0;border-top:1px solid #dfe7f0}.important-news-item:first-of-type{border-top:0}.important-news-item h3{margin:8px 0 7px;font-size:16px;color:#183b62}.important-news-item p{margin:5px 0;color:#40536b;font-size:13px}.important-news-item>a{display:inline-block;margin-top:6px;font-size:13px}.important-news-meta{display:flex;flex-wrap:wrap;gap:7px}.important-news-meta time,.important-news-meta span{padding:3px 7px;border-radius:999px;background:#edf3fa;color:#47627f;font-size:11px}.important-news-reaction{font-variant-numeric:tabular-nums}
+.forecast-backtest{margin-top:18px;padding-top:14px;border-top:1px solid #b9d1ef}.forecast-backtest h3{margin:0 0 8px;color:#234d7d;font-size:15px}.forecast-backtest .table-wrap{margin:0;background:rgba(255,255,255,.86)}.forecast-backtest table{font-size:12px}
+.price-layer-card{margin:24px 0 4px;padding:22px;border:1px solid #9fc3e8;border-radius:16px;background:#f7fbff}.price-layer-kicker{display:block;margin-bottom:4px;color:#2563eb;font-size:11px;font-weight:800;letter-spacing:.14em}.price-layer-card h2{margin-bottom:14px;color:#123d73}.price-layer-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}.price-layer-metric{padding:11px 12px;border:1px solid #d3e3f4;border-radius:10px;background:#fff}.price-layer-metric span{display:block;margin-bottom:4px;color:#60758d;font-size:11px}.price-layer-metric strong{display:block;color:#183b62;font-size:14px}.price-layer-summary{margin:14px 0 6px;color:#294d73;font-weight:650}.price-layer-note{margin:6px 0 0;color:#66768b;font-size:12px}
+.context-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:18px 0 24px}.context-card{padding:16px 18px;border:1px solid var(--line);border-radius:14px;background:var(--soft)}.context-card h2{margin-bottom:8px}.context-card ul{margin-bottom:0}.context-card li{color:#475569;font-size:13px}
+.market-lede{margin:22px 0 26px;padding:16px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}.market-lede h2{margin:0 0 8px}.market-lede p{margin:4px 0;color:#2c3b52;font-size:15px}
+.metric-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:12px 0 22px}.metric-card{padding:18px 18px 16px;border:1px solid var(--line);border-radius:14px;background:#fff}.metric-label{display:block;margin-bottom:7px;color:var(--muted);font-size:13px}.metric-value{display:block;font:700 26px/1.15 'SFMono-Regular',Consolas,monospace;color:#152a46}.metric-value.metric-up{color:var(--up)}.metric-value.metric-down{color:var(--down)}
+.news-panel{min-height:92px;margin:14px 0 0;padding:18px 20px;border:1px solid #8bb7f0;border-radius:14px;background:#eff6ff;box-shadow:0 8px 22px rgba(37,99,235,.08)}.news-panel-empty{margin:14px 0;color:#315c91;text-align:center}.news-panel-title{margin:0;color:#163f75;font-size:18px}.news-display-summary{margin:5px 0 12px;color:#496581;font-size:13px}.event-summary{display:flex;flex-wrap:wrap;gap:8px 18px;margin:8px 0 12px;color:#35506f;font-size:14px}.event-reactions{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:12px 0}.event-reaction{padding:8px 10px;border:1px solid #c7dcf5;border-radius:9px;background:#fff}.event-reaction span{display:block;color:var(--muted);font-size:11px}.event-reaction strong{font:700 14px/1.3 'SFMono-Regular',Consolas,monospace}.news-list-heading{margin:16px 0 4px;color:#244b78;font-size:14px}.news-entry{padding:12px 0}.news-entry+.news-entry{border-top:1px solid #cbdcf1}.news-entry[hidden]{display:none}.news-time{color:var(--muted);font:600 12px/1.4 'SFMono-Regular',Consolas,monospace}.news-title{display:block;margin:4px 0 5px;color:#173f7a;font-size:15px;font-weight:650}.news-meta{margin:4px 0 0;color:#52647b;font-size:13px}.news-source-link{display:inline-block;margin-top:7px;font-size:13px;font-weight:650}.news-expand,.all-day-button{margin-top:10px;padding:7px 12px;border:1px solid #8eb7ea;border-radius:8px;background:#fff;color:#174d88;font:650 13px/1.2 inherit;cursor:pointer}.market-interpretation{margin-top:14px;padding-top:12px;border-top:1px solid #cbdcf1}.attribution-line{margin-top:9px;color:#244b78;font-weight:650}.unexplained-message{margin:14px 0 6px;color:#334155;font-weight:650}
+.chart-figure{margin:0;max-width:100%;overflow-x:auto;border:1px solid var(--line);border-radius:16px;background:#fff}.chart-figure svg{display:block;width:100%;height:auto;min-width:1040px}.unmatched-band-hit{cursor:pointer;pointer-events:all;outline:none;fill:transparent;stroke:transparent;stroke-width:2}.unmatched-band-hit:hover,.unmatched-band-hit:focus,.unmatched-band-hit.is-active{fill:rgba(148,163,184,.18);stroke:#64748b}.news-marker.is-active .marker-tag{fill:#dbeafe;stroke:#1d4ed8}.news-marker.is-active .marker-dot{r:7}
+.trump-card{width:100%;margin:20px 0 0;padding:20px 22px;border:1px solid var(--line);border-radius:14px;background:#fff}.trump-card h2{margin-bottom:10px}.trump-statement{padding:14px 0}.trump-statement+.trump-statement{border-top:1px solid var(--line)}.statement-meta{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin-bottom:7px;color:var(--muted);font-size:13px}.statement-meta time{font-family:'SFMono-Regular',Consolas,monospace}.topic-list{display:flex;flex-wrap:wrap;gap:6px}.topic-chip{display:inline-flex;padding:3px 8px;border-radius:999px;background:#edf4ff;color:#24518a;font-size:12px;line-height:1.35}.statement-text{margin:0;color:#2f4058}.statement-sources{margin:8px 0 0}.statement-sources li{margin:4px 0;color:#52647b;font-size:13px}
+.summary-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:20px 0 0}.summary-card{padding:20px 22px;border:1px solid var(--line);border-radius:14px;background:#fff}.summary-card h2{margin-bottom:10px}.summary-card ul{margin-bottom:0}.summary-card li{color:#3d4e65}
+.audit-link{margin-top:34px;padding-top:22px;border-top:1px solid var(--line)}.audit-link a{display:inline-flex;padding:10px 15px;border:1px solid #b9c8db;border-radius:10px;background:#fff;color:#244b78;font-weight:650;text-decoration:none}.audit-link a:hover{background:#f5f8fc}
+.table-wrap{overflow-x:auto;margin:14px 0 26px;border:1px solid var(--line);border-radius:10px}table{width:100%;border-collapse:collapse;font-size:14px;white-space:nowrap}th,td{padding:9px 11px;border-bottom:1px solid #e6ebf1}
+@media(max-width:820px){body{padding:0;background:#fff}.report-shell{padding:26px 16px 30px;border:0;border-radius:0;box-shadow:none}.executive-summary,.forecast-card,.price-layer-card{padding:18px 16px}.forecast-grid,.forecast-evidence-grid,.price-layer-grid{grid-template-columns:1fr}.context-grid{grid-template-columns:1fr}.metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.event-reactions{grid-template-columns:repeat(2,minmax(0,1fr))}.summary-grid{grid-template-columns:1fr}.chart-figure{margin-left:-16px;margin-right:-16px;border-radius:0;padding:0 16px;border-left:0;border-right:0}h1{font-size:25px}.metric-value{font-size:22px}.news-panel{padding:16px 14px}.trump-card,.summary-card{padding:18px 16px}.statement-meta{align-items:flex-start;flex-direction:column}}
+@media print{body{padding:0;background:#fff}.report-shell{max-width:none;padding:0;border:0;box-shadow:none}.chart-figure svg{min-width:0}.news-panel{display:none}a{color:inherit;text-decoration:none}}
+</style></head><body class="formal-report">
+<main class="report-shell"><h1>金十-Brent滚动日报（缓存复盘版）（20261201 08:00）</h1>
+<section class="executive-summary" aria-label="今日重点"><h2>今日重点</h2><ul>
+<li data-summary-item="true"><strong>伊拉克寻求提高配额，石油部否认退群</strong>。据金十，伊拉克副总理兼能源事务部长称正与欧佩克磋商，希望把日产配额提高至 590 万桶。路透援引知情人士称伊拉克考虑暂停成员资格或退出，伊拉克石油部随后否认，并称产能评估立场属于技术问题。窗口内未见新配额批准。 <a href="https://flash.jin10.com/detail/20261130145756692800" target="_blank" rel="noopener noreferrer">11-30 14:57:56 金十原文</a> · <a href="https://flash.jin10.com/detail/20261130195953387800" target="_blank" rel="noopener noreferrer">11-30 19:59:53 金十原文</a> · <a href="https://flash.jin10.com/detail/20261201014717981800" target="_blank" rel="noopener noreferrer">12-01 01:47:17 金十原文</a></li>
+<li data-summary-item="true"><strong>UKMTO 公布多份霍尔木兹航运延迟报告</strong>。金十转述英国海上贸易行动办公室（UKMTO）称，接获关于油轮、拖船在海峡附近遭不明弹体击中的延迟报告，所引通报未报告人员伤亡或环境影响。伊朗外长称在美方接受条件后海峡可于两天内复航。实际复航、船舶损伤与各通报是否涉及重叠船只仍待核实。 <a href="https://flash.jin10.com/detail/20261130191053207800" target="_blank" rel="noopener noreferrer">11-30 19:10:53 金十原文</a> · <a href="https://flash.jin10.com/detail/20261130222926911800" target="_blank" rel="noopener noreferrer">11-30 22:29:26 金十原文</a> · <a href="https://xnews.jin10.com/details/236403" target="_blank" rel="noopener noreferrer">11-30 13:35:31 金十原文</a></li>
+<li data-summary-item="true"><strong>日本拟购最多 800 万桶阿联酋原油补储</strong>。金十援引日本经济产业省与阿布扎比国家石油公司联合声明称，市场条件有利时，日本拟购买最多 800 万桶原油补充战略储备。阿方在日本可使用的原油库容也将临时扩大至 2,400 万桶。日本首相另称，预计 12 月采购量约为正常月份水平，11 月未启动国家储备释放。 <a href="https://flash.jin10.com/detail/20261130181836634800" target="_blank" rel="noopener noreferrer">11-30 18:18:36 金十原文</a> · <a href="https://flash.jin10.com/detail/20261130183048307800" target="_blank" rel="noopener noreferrer">11-30 18:30:48 金十原文</a></li>
+</ul></section>
+<div class="report-meta">
+<p>新闻覆盖状态：COMPLETE。行情覆盖单独核验。</p>
+<p>统计窗口：2026-11-30 08:00 至 2026-12-01 08:00（Asia/Shanghai）</p>
+<p>新闻范围：2026-11-30 08:00 至 2026-12-01 08:00（不含截止时刻）</p>
+<p>数据来源：金十数据快讯｜Yahoo Finance / BZ=F / 5m｜金十数据特朗普专栏｜ISW Iran Update（仅用于后续监测）</p>
+<p>行情观测：<a href="https://finance.yahoo.com/quote/BZ%3DF/" target="_blank" rel="noopener noreferrer">Yahoo Finance / BZ=F / 5m</a> · 最后一根 K 线起始于 2026-12-01 07:18:56（Asia/Shanghai）</p>
+</div>
+<blockquote>本次Brent行情未达到正式日报门槛（统计窗口价格首尾未完整覆盖、统计窗口内K线存在较大缺口）。价格表现与短线归因仅供缓存复盘参考。</blockquote>
+<section class="market-lede" aria-label="本窗口市场主线"><h2>本窗口市场主线</h2>
+<p>Brent本窗口整体下跌 -3.03%。</p>
+<p>最主要交易逻辑：暂无足够明确的单一交易主线。</p>
+<p>已解释异动 0 段，未解释异动 8 段。</p>
+</section>
+<h2 class="section-title">Brent关键指标</h2>
+<div class="metric-grid" aria-label="Brent关键指标">
+<div class="metric-card"><span class="metric-label">最新价</span><span class="metric-value">88.00</span></div>
+<div class="metric-card"><span class="metric-label">24小时涨跌幅</span><span class="metric-value metric-down">-3.03%</span></div>
+<div class="metric-card"><span class="metric-label">日内最高价</span><span class="metric-value">92.39</span></div>
+<div class="metric-card"><span class="metric-label">日内最低价</span><span class="metric-value">87.86</span></div>
+</div>
+<figure class="chart-figure" aria-label="Brent 24小时30分钟K线与关键新闻事件"><svg xmlns="http://www.w3.org/2000/svg" width="1440" height="650" viewBox="0 0 1440 650" role="img" aria-labelledby="chart-title chart-desc">
+<style>
+text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei',sans-serif;fill:#172033}
+.mono{font-family:'SFMono-Regular',Consolas,'Liberation Mono',monospace}
+.axis{font-size:12px;fill:#64748B}.small{font-size:11px;fill:#64748B}.label{font-size:12px;font-weight:700}.title{font-size:22px;font-weight:750}.subtitle{font-size:12px;fill:#475569}
+.news-marker{cursor:pointer;outline:none}.news-marker .marker-tag{transition:fill .15s,stroke .15s}.news-marker:hover .marker-tag,.news-marker:focus .marker-tag,.news-marker.is-active .marker-tag{fill:#DBEAFE;stroke:#1D4ED8}.news-marker:hover .marker-dot,.news-marker:focus .marker-dot,.news-marker.is-active .marker-dot{r:7}
+</style>
+<rect width="1440" height="650" rx="16" fill="#FFFFFF"/>
+<rect x="1" y="1" width="1438" height="648" rx="15" fill="none" stroke="#D8E1EA"/>
+<text id="chart-title" x="92" y="34" class="title">Brent 24小时价格走势</text>
+<text id="chart-desc" x="92" y="57" class="subtitle">2026-11-30 08:00 至 2026-12-01 08:00（北京时间）｜30分钟K线｜45根有效K线</text>
+<rect x="92" y="75" width="12" height="12" fill="#C2413B"/><text x="111" y="85" class="small">上涨</text>
+<rect x="165" y="75" width="12" height="12" fill="#1B7F5A"/><text x="184" y="85" class="small">下跌</text>
+<circle cx="246" cy="81" r="5" fill="#2563EB"/><text x="258" y="85" class="small">可点击新闻时间</text>
+<rect x="372" y="74" width="15" height="13" rx="2" fill="#CBD5E1" opacity="0.55"/><text x="395" y="85" class="small">暂无直接新闻解释</text>
+<rect x="92" y="118" width="1268" height="432" fill="#FBFCFE" stroke="#E2E8F0"/>
+<rect class="unmatched-band" x="153.6" y="118.0" width="44.0" height="432.0" fill="#94A3B8" opacity="0.11"><title>09:10–10:00 暂无直接新闻解释</title></rect>
+<rect class="unmatched-band" x="461.8" y="118.0" width="26.4" height="432.0" fill="#94A3B8" opacity="0.11"><title>15:00–15:30 暂无直接新闻解释</title></rect>
+<rect class="unmatched-band" x="501.5" y="118.0" width="35.2" height="432.0" fill="#94A3B8" opacity="0.11"><title>15:45–16:25 暂无直接新闻解释</title></rect>
+<rect class="unmatched-band" x="567.5" y="118.0" width="35.2" height="432.0" fill="#94A3B8" opacity="0.11"><title>17:00–17:40 暂无直接新闻解释</title></rect>
+<rect class="unmatched-band" x="620.3" y="118.0" width="48.4" height="432.0" fill="#94A3B8" opacity="0.11"><title>18:00–18:55 暂无直接新闻解释</title></rect>
+<rect class="unmatched-band" x="849.3" y="118.0" width="35.2" height="432.0" fill="#94A3B8" opacity="0.11"><title>22:20–23:00 暂无直接新闻解释</title></rect>
+<rect class="unmatched-band" x="932.9" y="118.0" width="26.4" height="432.0" fill="#94A3B8" opacity="0.11"><title>23:55–00:25 暂无直接新闻解释</title></rect>
+<rect class="unmatched-band" x="1091.4" y="118.0" width="26.4" height="432.0" fill="#94A3B8" opacity="0.11"><title>02:55–03:25 暂无直接新闻解释</title></rect>
+<line x1="92.0" y1="508.7" x2="1360.0" y2="508.7" stroke="#E5EAF0" stroke-width="1"/>
+<text x="82.0" y="512.7" text-anchor="end" class="axis mono">88.00</text>
+<line x1="92.0" y1="344.3" x2="1360.0" y2="344.3" stroke="#E5EAF0" stroke-width="1"/>
+<text x="82.0" y="348.3" text-anchor="end" class="axis mono">90.00</text>
+<line x1="92.0" y1="179.9" x2="1360.0" y2="179.9" stroke="#E5EAF0" stroke-width="1"/>
+<text x="82.0" y="183.9" text-anchor="end" class="axis mono">92.00</text>
+<line x1="92.0" y1="118.0" x2="92.0" y2="550.0" stroke="#EDF1F5" stroke-width="1"/>
+<text x="92.0" y="574.0" text-anchor="start" class="axis mono">11-30 08:00</text>
+<line x1="197.7" y1="118.0" x2="197.7" y2="550.0" stroke="#EDF1F5" stroke-width="1"/>
+<text x="197.7" y="574.0" text-anchor="middle" class="axis mono">10:00</text>
+<line x1="303.3" y1="118.0" x2="303.3" y2="550.0" stroke="#EDF1F5" stroke-width="1"/>
+<text x="303.3" y="574.0" text-anchor="middle" class="axis mono">12:00</text>
+<line x1="409.0" y1="118.0" x2="409.0" y2="550.0" stroke="#EDF1F5" stroke-width="1"/>
+<text x="409.0" y="574.0" text-anchor="middle" class="axis mono">14:00</text>
+<line x1="514.7" y1="118.0" x2="514.7" y2="550.0" stroke="#EDF1F5" stroke-width="1"/>
+<text x="514.7" y="574.0" text-anchor="middle" class="axis mono">16:00</text>
+<line x1="620.3" y1="118.0" x2="620.3" y2="550.0" stroke="#EDF1F5" stroke-width="1"/>
+<text x="620.3" y="574.0" text-anchor="middle" class="axis mono">18:00</text>
+<line x1="726.0" y1="118.0" x2="726.0" y2="550.0" stroke="#EDF1F5" stroke-width="1"/>
+<text x="726.0" y="574.0" text-anchor="middle" class="axis mono">20:00</text>
+<line x1="831.7" y1="118.0" x2="831.7" y2="550.0" stroke="#EDF1F5" stroke-width="1"/>
+<text x="831.7" y="574.0" text-anchor="middle" class="axis mono">22:00</text>
+<line x1="937.3" y1="118.0" x2="937.3" y2="550.0" stroke="#EDF1F5" stroke-width="1"/>
+<text x="937.3" y="574.0" text-anchor="middle" class="axis mono">12-01 00:00</text>
+<line x1="1043.0" y1="118.0" x2="1043.0" y2="550.0" stroke="#EDF1F5" stroke-width="1"/>
+<text x="1043.0" y="574.0" text-anchor="middle" class="axis mono">02:00</text>
+<line x1="1148.7" y1="118.0" x2="1148.7" y2="550.0" stroke="#EDF1F5" stroke-width="1"/>
+<text x="1148.7" y="574.0" text-anchor="middle" class="axis mono">04:00</text>
+<line x1="1254.3" y1="118.0" x2="1254.3" y2="550.0" stroke="#EDF1F5" stroke-width="1"/>
+<text x="1254.3" y="574.0" text-anchor="middle" class="axis mono">06:00</text>
+<line x1="1360.0" y1="118.0" x2="1360.0" y2="550.0" stroke="#EDF1F5" stroke-width="1"/>
+<text x="1360.0" y="574.0" text-anchor="end" class="axis mono">12-01 08:00</text>
+<g><title>2026-11-30 08:00 北京时间 | O 90.75 H 90.78 L 90.68 C 90.68 | 4根5分钟K线</title><line x1="105.2" y1="280.2" x2="105.2" y2="288.4" stroke="#1B7F5A" stroke-width="1.4"/>
+<rect x="96.2" y="282.6" width="18.0" height="5.8" fill="#1B7F5A" stroke="#1B7F5A" rx="0.8"/></g>
+<g><title>2026-11-30 08:30 北京时间 | O 90.61 H 90.72 L 90.49 C 90.54 | 4根5分钟K线</title><line x1="131.6" y1="285.1" x2="131.6" y2="304.0" stroke="#1B7F5A" stroke-width="1.4"/>
+<rect x="122.6" y="294.1" width="18.0" height="5.8" fill="#1B7F5A" stroke="#1B7F5A" rx="0.8"/></g>
+<g><title>2026-11-30 09:00 北京时间 | O 90.49 H 90.59 L 90.19 C 90.47 | 6根5分钟K线</title><line x1="158.0" y1="295.8" x2="158.0" y2="328.7" stroke="#1B7F5A" stroke-width="1.4"/>
+<rect x="149.1" y="304.0" width="18.0" height="1.6" fill="#1B7F5A" stroke="#1B7F5A" rx="0.8"/></g>
+<g><title>2026-11-30 09:30 北京时间 | O 90.54 H 91.15 L 90.52 C 91.04 | 6根5分钟K线</title><line x1="184.5" y1="249.7" x2="184.5" y2="301.5" stroke="#C2413B" stroke-width="1.4"/>
+<rect x="175.5" y="258.8" width="18.0" height="41.1" fill="#C2413B" stroke="#C2413B" rx="0.8"/></g>
+<g><title>2026-11-30 10:00 北京时间 | O 91.16 H 91.21 L 91.00 C 91.08 | 6根5分钟K线</title><line x1="210.9" y1="244.8" x2="210.9" y2="262.1" stroke="#1B7F5A" stroke-width="1.4"/>
+<rect x="201.9" y="248.9" width="18.0" height="6.6" fill="#1B7F5A" stroke="#1B7F5A" rx="0.8"/></g>
+<g><title>2026-11-30 10:30 北京时间 | O 91.18 H 91.33 L 90.94 C 91.28 | 6根5分钟K线</title><line x1="237.3" y1="234.9" x2="237.3" y2="267.0" stroke="#C2413B" stroke-width="1.4"/>
+<rect x="228.3" y="239.0" width="18.0" height="8.2" fill="#C2413B" stroke="#C2413B" rx="0.8"/></g>
+<g><title>2026-11-30 11:00 北京时间 | O 91.25 H 91.56 L 91.25 C 91.54 | 6根5分钟K线</title><line x1="263.7" y1="216.0" x2="263.7" y2="241.5" stroke="#C2413B" stroke-width="1.4"/>
+<rect x="254.7" y="217.7" width="18.0" height="23.8" fill="#C2413B" stroke="#C2413B" rx="0.8"/></g>
+<g><title>2026-11-30 11:30 北京时间 | O 91.58 H 91.88 L 91.58 C 91.75 | 6根5分钟K线</title><line x1="290.1" y1="189.7" x2="290.1" y2="214.4" stroke="#C2413B" stroke-width="1.4"/>
+<rect x="281.1" y="200.4" width="18.0" height="14.0" fill="#C2413B" stroke="#C2413B" rx="0.8"/></g>
+<g><title>2026-11-30 12:00 北京时间 | O 91.72 H 91.80 L 91.67 C 91.80 | 6根5分钟K线</title><line x1="316.5" y1="196.3" x2="316.5" y2="207.0" stroke="#C2413B" stroke-width="1.4"/>
+<rect x="307.6" y="196.3" width="18.0" height="6.6" fill="#C2413B" stroke="#C2413B" rx="0.8"/></g>
+<g><title>2026-11-30 12:30 北京时间 | O 91.81 H 91.86 L 91.79 C 91.79 | 4根5分钟K线</title><line x1="343.0" y1="191.4" x2="343.0" y2="197.1" stroke="#1B7F5A" stroke-width="1.4"/>
+<rect x="334.0" y="195.5" width="18.0" height="1.6" fill="#1B7F5A" stroke="#1B7F5A" rx="0.8"/></g>
+<g><title>2026-11-30 13:00 北京时间 | O 91.87 H 92.01 L 91.83 C 91.94 | 6根5分钟K线</title><line x1="369.4" y1="179.0" x2="369.4" y2="193.8" stroke="#C2413B" stroke-width="1.4"/>
+<rect x="360.4" y="184.8" width="18.0" height="5.8" fill="#C2413B" stroke="#C2413B" rx="0.8"/></g>
+<g><title>2026-11-30 13:30 北京时间 | O 91.94 H 92.01 L 91.83 C 91.96 | 6根5分钟K线</title><line x1="395.8" y1="179.0" x2="395.8" y2="193.8" stroke="#C2413B" stroke-width="1.4"/>
+<rect x="386.8" y="183.1" width="18.0" height="1.6" fill="#C2413B" stroke="#C2413B" rx="0.8"/></g>
+<g><title>2026-11-30 14:00 北京时间 | O 91.98 H 92.26 L 91.89 C 92.18 | 6根5分钟K线</title><line x1="422.2" y1="158.5" x2="422.2" y2="188.9" stroke="#C2413B" stroke-width="1.4"/>
+<rect x="413.2" y="165.1" width="18.0" height="16.4" fill="#C2413B" stroke="#C2413B" rx="0.8"/></g>
+<g><title>2026-11-30 14:30 北京时间 | O 92.14 H 92.39 L 91.89 C 92.01 | 6根5分钟K线</title><line x1="448.6" y1="147.8" x2="448.6" y2="188.9" stroke="#1B7F5A" stroke-width="1.4"/>
+<rect x="439.6" y="168.3" width="18.0" height="10.7" fill="#1B7F5A" stroke="#1B7F5A" rx="0.8"/></g>
+<g><title>2026-11-30 15:00 北京时间 | O 92.04 H 92.25 L 91.72 C 91.73 | 6根5分钟K线</title><line x1="475.0" y1="159.3" x2="475.0" y2="202.9" stroke="#1B7F5A" stroke-width="1.4"/>
+<rect x="466.1" y="176.6" width="18.0" height="25.5" fill="#1B7F5A" stroke="#1B7F5A" rx="0.8"/></g>
+<g><title>2026-11-30 15:30 北京时间 | O 91.65 H 92.02 L 91.54 C 91.87 | 6根5分钟K线</title><line x1="501.5" y1="178.2" x2="501.5" y2="217.7" stroke="#C2413B" stroke-width="1.4"/>
+<rect x="492.5" y="190.5" width="18.0" height="18.1" fill="#C2413B" stroke="#C2413B" rx="0.8"/></g>
+<g><title>2026-11-30 16:00 北京时间 | O 91.84 H 91.92 L 91.15 C 91.15 | 6根5分钟K线</title><line x1="527.9" y1="186.4" x2="527.9" y2="249.7" stroke="#1B7F5A" stroke-width="1.4"/>
+<rect x="518.9" y="193.0" width="18.0" height="56.7" fill="#1B7F5A" stroke="#1B7F5A" rx="0.8"/></g>
+<g><title>2026-11-30 16:30 北京时间 | O 91.17 H 91.90 L 91.16 C 91.46 | 6根5分钟K线</title><line x1="554.3" y1="188.1" x2="554.3" y2="248.9" stroke="#C2413B" stroke-width="1.4"/>
+<rect x="545.3" y="224.2" width="18.0" height="23.8" fill="#C2413B" stroke="#C2413B" rx="0.8"/></g>
+<g><title>2026-11-30 17:00 北京时间 | O 91.46 H 91.84 L 91.38 C 91.83 | 6根5分钟K线</title><line x1="580.7" y1="193.0" x2="580.7" y2="230.8" stroke="#C2413B" stroke-width="1.4"/>
+<rect x="571.7" y="193.8" width="18.0" height="30.4" fill="#C2413B" stroke="#C2413B" rx="0.8"/></g>
+<g><title>2026-11-30 17:30 北京时间 | O 91.83 H 92.31 L 91.81 C 92.14 | 6根5分钟K线</title><line x1="607.1" y1="154.4" x2="607.1" y2="195.5" stroke="#C2413B" stroke-width="1.4"/>
+<rect x="598.1" y="168.3" width="18.0" height="25.5" fill="#C2413B" stroke="#C2413B" rx="0.8"/></g>
+<g><title>2026-11-30 18:00 北京时间 | O 92.14 H 92.17 L 91.52 C 91.86 | 6根5分钟K线</title><line x1="633.5" y1="165.9" x2="633.5" y2="219.3" stroke="#1B7F5A" stroke-width="1.4"/>
+<rect x="624.6" y="168.3" width="18.0" height="23.0" fill="#1B7F5A" stroke="#1B7F5A" rx="0.8"/></g>
+<g><title>2026-11-30 18:30 北京时间 | O 91.88 H 91.89 L 88.53 C 88.71 | 6根5分钟K线</title><line x1="660.0" y1="188.9" x2="660.0" y2="465.1" stroke="#1B7F5A" stroke-width="1.4"/>
+<rect x="651.0" y="189.7" width="18.0" height="260.6" fill="#1B7F5A" stroke="#1B7F5A" rx="0.8"/></g>
+<g><title>2026-11-30 19:00 北京时间 | O 88.70 H 88.78 L 88.42 C 88.62 | 6根5分钟K线</title><line x1="686.4" y1="444.6" x2="686.4" y2="474.2" stroke="#1B7F5A" stroke-width="1.4"/>
+<rect x="677.4" y="451.2" width="18.0" height="6.6" fill="#1B7F5A" stroke="#1B7F5A" rx="0.8"/></g>
+<g><title>2026-11-30 19:30 北京时间 | O 88.67 H 88.77 L 88.10 C 88.48 | 5根5分钟K线</title><line x1="712.8" y1="445.4" x2="712.8" y2="500.5" stroke="#1B7F5A" stroke-width="1.4"/>
+<rect x="703.8" y="453.6" width="18.0" height="15.6" fill="#1B7F5A" stroke="#1B7F5A" rx="0.8"/></g>
+<g><title>2026-11-30 20:00 北京时间 | O 88.47 H 88.82 L 88.40 C 88.78 | 6根5分钟K线</title><line x1="739.2" y1="441.3" x2="739.2" y2="475.8" stroke="#C2413B" stroke-width="1.4"/>
+<rect x="730.2" y="444.6" width="18.0" height="25.5" fill="#C2413B" stroke="#C2413B" rx="0.8"/></g>
+<g><title>2026-11-30 20:30 北京时间 | O 88.71 H 89.03 L 88.65 C 88.90 | 6根5分钟K线</title><line x1="765.6" y1="424.0" x2="765.6" y2="455.3" stroke="#C2413B" stroke-width="1.4"/>
+<rect x="756.6" y="434.7" width="18.0" height="15.6" fill="#C2413B" stroke="#C2413B" rx="0.8"/></g>
+<g><title>2026-11-30 21:00 北京时间 | O 88.92 H 89.36 L 88.86 C 89.33 | 6根5分钟K线</title><line x1="792.0" y1="396.9" x2="792.0" y2="438.0" stroke="#C2413B" stroke-width="1.4"/>
+<rect x="783.1" y="399.4" width="18.0" height="33.7" fill="#C2413B" stroke="#C2413B" rx="0.8"/></g>
+<g><title>2026-11-30 21:30 北京时间 | O 89.20 H 89.27 L 89.10 C 89.22 | 6根5分钟K线</title><line x1="818.5" y1="404.3" x2="818.5" y2="418.3" stroke="#C2413B" stroke-width="1.4"/>
+<rect x="809.5" y="408.4" width="18.0" height="1.6" fill="#C2413B" stroke="#C2413B" rx="0.8"/></g>
+<g><title>2026-11-30 22:00 北京时间 | O 89.10 H 89.60 L 89.10 C 89.52 | 6根5分钟K线</title><line x1="844.9" y1="377.2" x2="844.9" y2="418.3" stroke="#C2413B" stroke-width="1.4"/>
+<rect x="835.9" y="383.7" width="18.0" height="34.5" fill="#C2413B" stroke="#C2413B" rx="0.8"/></g>
+<g><title>2026-11-30 22:30 北京时间 | O 89.50 H 89.54 L 88.84 C 89.01 | 6根5分钟K线</title><line x1="871.3" y1="382.1" x2="871.3" y2="439.6" stroke="#1B7F5A" stroke-width="1.4"/>
+<rect x="862.3" y="385.4" width="18.0" height="40.3" fill="#1B7F5A" stroke="#1B7F5A" rx="0.8"/></g>
+<g><title>2026-11-30 23:00 北京时间 | O 89.02 H 89.29 L 88.93 C 89.29 | 6根5分钟K线</title><line x1="897.7" y1="402.6" x2="897.7" y2="432.2" stroke="#C2413B" stroke-width="1.4"/>
+<rect x="888.7" y="402.6" width="18.0" height="22.2" fill="#C2413B" stroke="#C2413B" rx="0.8"/></g>
+<g><title>2026-11-30 23:30 北京时间 | O 89.31 H 89.37 L 89.07 C 89.34 | 6根5分钟K线</title><line x1="924.1" y1="396.1" x2="924.1" y2="420.7" stroke="#C2413B" stroke-width="1.4"/>
+<rect x="915.1" y="398.5" width="18.0" height="2.5" fill="#C2413B" stroke="#C2413B" rx="0.8"/></g>
+<g><title>2026-12-01 00:00 北京时间 | O 89.24 H 89.30 L 88.82 C 88.87 | 6根5分钟K线</title><line x1="950.5" y1="401.8" x2="950.5" y2="441.3" stroke="#1B7F5A" stroke-width="1.4"/>
+<rect x="941.6" y="406.8" width="18.0" height="30.4" fill="#1B7F5A" stroke="#1B7F5A" rx="0.8"/></g>
+<g><title>2026-12-01 00:30 北京时间 | O 88.86 H 89.06 L 88.71 C 88.94 | 6根5分钟K线</title><line x1="977.0" y1="421.6" x2="977.0" y2="450.3" stroke="#C2413B" stroke-width="1.4"/>
+<rect x="968.0" y="431.4" width="18.0" height="6.6" fill="#C2413B" stroke="#C2413B" rx="0.8"/></g>
+<g><title>2026-12-01 01:00 北京时间 | O 88.98 H 89.08 L 88.84 C 88.90 | 6根5分钟K线</title><line x1="1003.4" y1="419.9" x2="1003.4" y2="439.6" stroke="#1B7F5A" stroke-width="1.4"/>
+<rect x="994.4" y="428.1" width="18.0" height="6.6" fill="#1B7F5A" stroke="#1B7F5A" rx="0.8"/></g>
+<g><title>2026-12-01 01:30 北京时间 | O 88.86 H 88.93 L 88.70 C 88.71 | 6根5分钟K线</title><line x1="1029.8" y1="432.2" x2="1029.8" y2="451.2" stroke="#1B7F5A" stroke-width="1.4"/>
+<rect x="1020.8" y="438.0" width="18.0" height="12.3" fill="#1B7F5A" stroke="#1B7F5A" rx="0.8"/></g>
+<g><title>2026-12-01 02:00 北京时间 | O 88.67 H 88.71 L 88.54 C 88.68 | 6根5分钟K线</title><line x1="1056.2" y1="450.3" x2="1056.2" y2="464.3" stroke="#C2413B" stroke-width="1.4"/>
+<rect x="1047.2" y="452.8" width="18.0" height="1.5" fill="#C2413B" stroke="#C2413B" rx="0.8"/></g>
+<g><title>2026-12-01 02:30 北京时间 | O 88.64 H 88.71 L 88.29 C 88.44 | 6根5分钟K线</title><line x1="1082.6" y1="450.3" x2="1082.6" y2="484.9" stroke="#1B7F5A" stroke-width="1.4"/>
+<rect x="1073.6" y="456.1" width="18.0" height="16.4" fill="#1B7F5A" stroke="#1B7F5A" rx="0.8"/></g>
+<g><title>2026-12-01 03:00 北京时间 | O 88.50 H 88.52 L 87.86 C 87.99 | 6根5分钟K线</title><line x1="1109.0" y1="465.9" x2="1109.0" y2="520.2" stroke="#1B7F5A" stroke-width="1.4"/>
+<rect x="1100.1" y="467.6" width="18.0" height="41.9" fill="#1B7F5A" stroke="#1B7F5A" rx="0.8"/></g>
+<g><title>2026-12-01 03:30 北京时间 | O 87.91 H 88.16 L 87.91 C 88.10 | 6根5分钟K线</title><line x1="1135.5" y1="495.5" x2="1135.5" y2="516.1" stroke="#C2413B" stroke-width="1.4"/>
+<rect x="1126.5" y="500.5" width="18.0" height="15.6" fill="#C2413B" stroke="#C2413B" rx="0.8"/></g>
+<g><title>2026-12-01 04:00 北京时间 | O 88.06 H 88.34 L 88.06 C 88.33 | 5根5分钟K线</title><line x1="1161.9" y1="480.7" x2="1161.9" y2="503.8" stroke="#C2413B" stroke-width="1.4"/>
+<rect x="1152.9" y="481.6" width="18.0" height="22.2" fill="#C2413B" stroke="#C2413B" rx="0.8"/></g>
+<g><title>2026-12-01 04:30 北京时间 | O 88.29 H 88.37 L 88.16 C 88.16 | 4根5分钟K线</title><line x1="1188.3" y1="478.3" x2="1188.3" y2="495.5" stroke="#1B7F5A" stroke-width="1.4"/>
+<rect x="1179.3" y="484.9" width="18.0" height="10.7" fill="#1B7F5A" stroke="#1B7F5A" rx="0.8"/></g>
+<g><title>2026-12-01 05:00 北京时间 | O 88.18 H 88.26 L 88.11 C 88.20 | 6根5分钟K线</title><line x1="1214.7" y1="487.3" x2="1214.7" y2="499.7" stroke="#C2413B" stroke-width="1.4"/>
+<rect x="1205.7" y="492.3" width="18.0" height="1.6" fill="#C2413B" stroke="#C2413B" rx="0.8"/></g>
+<g><title>2026-12-01 05:30 北京时间 | O 88.14 H 88.16 L 88.02 C 88.03 | 5根5分钟K线</title><line x1="1241.1" y1="495.5" x2="1241.1" y2="507.1" stroke="#1B7F5A" stroke-width="1.4"/>
+<rect x="1232.1" y="497.2" width="18.0" height="9.0" fill="#1B7F5A" stroke="#1B7F5A" rx="0.8"/></g>
+<g><title>2026-12-01 07:00 北京时间 | O 88.00 H 88.00 L 88.00 C 88.00 | 2根5分钟K线</title><line x1="1320.4" y1="508.7" x2="1320.4" y2="508.7" stroke="#C2413B" stroke-width="1.4"/>
+<rect x="1311.4" y="508.7" width="18.0" height="1.5" fill="#C2413B" stroke="#C2413B" rx="0.8"/></g>
+<rect x="1025" y="69" width="335" height="25" rx="6" fill="#F8FAFC" stroke="#D8E1EA"/>
+<text x="1192.5" y="86" text-anchor="middle" class="small mono">最新30分钟  O 88.00  H 88.00  L 88.00  C 88.00</text>
+<text x="92" y="622" class="small">新闻时间点仅来自既有匹配结果；浅灰区域不作新闻归因。K线空缺时段留白。</text>
+<text x="1360" y="622" text-anchor="end" class="small">价格源：Yahoo Finance / BZ=F / 5m</text>
+<rect class="unmatched-band-hit" x="153.6" y="118.0" width="44.0" height="432.0" role="button" tabindex="0" focusable="true" data-event-key="event-20261130t0910-20261130t1000" aria-label="09:10–10:00，查看该时段重要新闻" fill="transparent"/><rect class="unmatched-band-hit" x="461.8" y="118.0" width="26.4" height="432.0" role="button" tabindex="0" focusable="true" data-event-key="event-20261130t1500-20261130t1530" aria-label="15:00–15:30，查看该时段重要新闻" fill="transparent"/><rect class="unmatched-band-hit" x="501.5" y="118.0" width="35.2" height="432.0" role="button" tabindex="0" focusable="true" data-event-key="event-20261130t1545-20261130t1625" aria-label="15:45–16:25，查看该时段重要新闻" fill="transparent"/><rect class="unmatched-band-hit" x="567.5" y="118.0" width="35.2" height="432.0" role="button" tabindex="0" focusable="true" data-event-key="event-20261130t1700-20261130t1740" aria-label="17:00–17:40，查看该时段重要新闻" fill="transparent"/><rect class="unmatched-band-hit" x="620.3" y="118.0" width="48.4" height="432.0" role="button" tabindex="0" focusable="true" data-event-key="event-20261130t1800-20261130t1855" aria-label="18:00–18:55，查看该时段重要新闻" fill="transparent"/><rect class="unmatched-band-hit" x="849.3" y="118.0" width="35.2" height="432.0" role="button" tabindex="0" focusable="true" data-event-key="event-20261130t2220-20261130t2300" aria-label="22:20–23:00，查看该时段重要新闻" fill="transparent"/><rect class="unmatched-band-hit" x="932.9" y="118.0" width="26.4" height="432.0" role="button" tabindex="0" focusable="true" data-event-key="event-20261130t2355-20261201t0025" aria-label="23:55–00:25，查看该时段重要新闻" fill="transparent"/><rect class="unmatched-band-hit" x="1091.4" y="118.0" width="26.4" height="432.0" role="button" tabindex="0" focusable="true" data-event-key="event-20261201t0255-20261201t0325" aria-label="02:55–03:25，查看该时段重要新闻" fill="transparent"/></svg></figure>
+<div id="related-news-panel" class="news-panel" aria-live="polite"><p class="news-panel-empty">点击上方K线图中的蓝色新闻时间点，查看该时段的相关新闻与市场解读。</p></div>
+<section id="trump-card" class="trump-card"><h2>特朗普相关言论</h2>
+<article class="trump-statement" data-trump-statement="true">
+<div class="statement-meta">
+<time>2026-11-30 19:57:19 北京时间</time>
+<span class="topic-list">
+<span class="topic-chip">伊朗</span>
+<span class="topic-chip">战争与军事行动</span>
+</span>
+</div>
+<p class="statement-text">特朗普对以色列对伊新打击说“不”！内塔尼亚胡守权“最后王牌”恐落空 在以色列政坛权力交接进入倒计时的关键时刻，美国总统特朗普公开表态反对以方在建立拥有明确授权的稳定政府前对伊朗发动新一轮打击，这直接削弱了内塔尼亚胡的最大政治筹码。</p>
+<ul class="statement-sources">
+<li><a href="https://xnews.jin10.com/webapp/details.html?id=236462&amp;type=news&amp;data_type=0" target="_blank" rel="noopener noreferrer">特朗普对以色列对伊新打击说“不”！内塔尼亚胡守权“最后王牌”恐落空 ↗</a></li>
+</ul>
+</article>
+</section>
+<div class="summary-grid">
+<section id="iran-update-card" class="summary-card"><h2>ISW Iran Update</h2><ul>
+<li>本次ISW抓取失败，以下内容待下次运行补充。 失败原因：本次新闻日报未重新核对该独立背景源。 <a href="https://understandingwar.org/research/?_teams=middle-east&amp;_focus_area_filter=iran-proxies&amp;_product_line_filter=iran-update" target="_blank" rel="noopener noreferrer">查看ISW列表 ↗</a></li>
+</ul></section>
+<section id="tracking-card" class="summary-card"><h2>今日关注什么</h2><ul>
+<li>核验 OPEC+ 配额文件和伊拉克产能评估进展。</li>
+<li>跟踪 UKMTO 后续通报、实际通过量和保险条件。</li>
+<li>核对日本补储采购、挪威恢复装船以及 CPC 后续出口安排。</li>
+</ul></section></div>
+<section class="summary-card"><h2>新闻专题</h2>
+<h3>其他供需与政策进展</h3>
+<h4>挪威油田恢复装船，黑海 CPC 出口低于初始计划</h4>
+<p>金十转述挪威国家石油公司称，Johan Castberg 油田开始恢复产量，已有一批原油装船。金十另援引交易商和数据称，受风暴影响，11 月黑海 CPC 混合原油出口预计较最初的装船计划低约三成。</p>
+<p><a href="https://flash.jin10.com/detail/20261130171605221800" target="_blank" rel="noopener noreferrer">11-30 17:16:05 金十原文</a> · <a href="https://flash.jin10.com/detail/20261130171646408800" target="_blank" rel="noopener noreferrer">11-30 17:16:46 金十原文</a> · <a href="https://flash.jin10.com/detail/20261130231455257800" target="_blank" rel="noopener noreferrer">11-30 23:14:55 金十原文</a></p>
+<h4>美国 9 月原油产量和石油总需求小幅增加</h4>
+<p>金十援引 EIA 月报称，美国 9 月原油产量环比增加 2 万桶／日，至 1,399.1 万桶／日，石油总需求增加 1.7 万桶／日，至 2,060 万桶／日。金十另报道上周美国战略石油储备原油库存降至 2.705 亿桶。</p>
+<p><a href="https://flash.jin10.com/detail/20261201023448330800" target="_blank" rel="noopener noreferrer">12-01 02:34:48 金十原文</a> · <a href="https://flash.jin10.com/detail/20261130233607888800" target="_blank" rel="noopener noreferrer">11-30 23:36:07 金十原文</a></p>
+<h4>俄罗斯销往印度的原油折价扩大</h4>
+<p>金十援引阿格斯数据称，乌拉尔混合原油上周四、周五销往印度西海岸的成交价较即期布伦特低 5.60 美元／桶，折价为四个多月最高。报道同时称波斯湾出口回升，为印度买家增加了选项。</p>
+<p><a href="https://flash.jin10.com/detail/20261130203440062800" target="_blank" rel="noopener noreferrer">11-30 20:34:40 金十原文</a></p>
+<h4>特朗普称以色列组建稳定政府前不宜再打击伊朗</h4>
+<p>据金十转引 Axios，特朗普表示，以色列应在组建获得明确授权的稳定政府后再考虑对伊行动，并称未批准新的打击。以色列看守总理办公室随后否认了有关其曾敦促组阁人选同意近期动武的报道。</p>
+<p><a href="https://flash.jin10.com/detail/20261130185055955800" target="_blank" rel="noopener noreferrer">11-30 18:50:55 金十原文</a> · <a href="https://xnews.jin10.com/webapp/details.html?id=236462&amp;type=news&amp;data_type=0" target="_blank" rel="noopener noreferrer">11-30 19:57:19 金十特朗普专题</a> · <a href="https://flash.jin10.com/detail/20261130204837512800" target="_blank" rel="noopener noreferrer">11-30 20:48:37 金十原文</a></p>
+<h3>可能的能源市场影响</h3>
+<p><strong>伊拉克寻求提高配额，石油部否认退群。</strong> 磋商影响成员未来的供应安排。当前实际增产仍需配额文件与后续产量数据印证。</p>
+<p><strong>UKMTO 公布多份霍尔木兹航运延迟报告。</strong> 若事故影响通航节奏、保险费率或可用运力，可能增加海湾原油的交付成本。</p>
+<p><strong>日本拟购最多 800 万桶阿联酋原油补储。</strong> 实际采购可能增加一段时期内的现货需求。计划上限和新增库容分别对应采购与仓储，需以成交和入库数据衡量执行。</p>
+<p><strong>挪威油田恢复装船，黑海 CPC 出口低于初始计划。</strong> 两地供给变化方向各异，区域现货市场受到的影响取决于实际装船恢复速度。</p>
+<p><strong>美国 9 月原油产量和石油总需求小幅增加。</strong> 月度供需与周度战略储备分别反映不同时间和口径。判断现货趋紧程度还要结合商业库存、产品需求和进出口。</p>
+<p><strong>俄罗斯销往印度的原油折价扩大。</strong> 观察折价扩大是否伴随采购份额变化。价格和货流还受运输、结算和制裁执行条件影响。</p>
+<p><strong>特朗普称以色列组建稳定政府前不宜再打击伊朗。</strong> 后续以正式政策和航运公告判断风险变化，单一公开表态无法确认油运条件已改变。</p>
+<h3>Brent 行情覆盖</h3>
+<p>Yahoo Finance 的 Brent（BZ=F）5 分钟行情为部分覆盖。最早可用 K 线为 11 月 30 日 08:05，12 月 1 日最后一笔可用观测在 07:18 左右，未覆盖 08:00 截止。05:55 至 07:15 的间隔跨过纽约冬令时对应的常规维护时段，维护后与截止前仍有行情缺口。图表展示已观测行情。</p>
+</section>
+
+<script type="application/json" id="brent-event-data">[{"key":"event-20261130t0910-20261130t1000","kind":"unexplained","start":"2026-11-30 09:10","end":"2026-11-30 10:00","time_range":"北京时间 09:10–10:00","direction":"上涨","cumulative":"+0.86%","max_30m":"+0.59%","pct_5m":"+0.08%","pct_15m":"+0.06%","pct_30m":"+0.59%","pct_60m":"+0.67%","news":[],"interpretation":"","judgment":"暂无法确认","confidence":"低"},{"key":"event-20261130t1500-20261130t1530","kind":"unexplained","start":"2026-11-30 15:00","end":"2026-11-30 15:30","time_range":"北京时间 15:00–15:30","direction":"下跌","cumulative":"-0.58%","max_30m":"-0.58%","pct_5m":"-0.12%","pct_15m":"-0.28%","pct_30m":"-0.58%","pct_60m":"-0.54%","news":[{"time":"2026-11-30 14:59","title":"美、布两油短线走低，现分别报84.14美元/桶和91.8美元/桶。消息面上，伊拉克寻求将该国石油日产量配额提高至590万桶。","url":"https://flash.jin10.com/detail/20261130145925384800","relation":"新闻先于价格","freshness":"新增事实","judgment":"相关背景，未作价格归因","confidence":"低"},{"time":"2026-11-30 14:23","title":"伊朗最高国家安全委员会秘书雷扎伊：核问题与霍尔木兹海峡问题是两个独立议题。伊朗与美国之间存在两个独立议题，一个是霍尔木兹海峡问题，另一个是核问题。美国试图将这两个问题联系起来，但必须明白，两者彼此独立。伊朗人民会承受封锁带来的苦...","url":"https://flash.jin10.com/detail/20261130142338166800","relation":"新闻先于价格","freshness":"新增事实","judgment":"相关背景，未作价格归因","confidence":"低"}],"interpretation":"","judgment":"相关背景，未作价格归因","confidence":"低"},{"key":"event-20261130t1545-20261130t1625","kind":"unexplained","start":"2026-11-30 15:45","end":"2026-11-30 16:25","time_range":"北京时间 15:45–16:25","direction":"下跌","cumulative":"-0.70%","max_30m":"-0.53%","pct_5m":"+0.20%","pct_15m":"-0.14%","pct_30m":"-0.53%","pct_60m":"-0.10%","news":[],"interpretation":"","judgment":"暂无法确认","confidence":"低"},{"key":"event-20261130t1700-20261130t1740","kind":"unexplained","start":"2026-11-30 17:00","end":"2026-11-30 17:40","time_range":"北京时间 17:00–17:40","direction":"上涨","cumulative":"+0.66%","max_30m":"+0.73%","pct_5m":"+0.16%","pct_15m":"+0.12%","pct_30m":"+0.73%","pct_60m":"+0.44%","news":[{"time":"2026-11-30 17:16","title":"挪威国家石油公司：约翰·卡斯特伯格（Johan Castberg）油田的产量于上周五开始逐步回升，向油轮装载原油的作业也已恢复。","url":"https://flash.jin10.com/detail/20261130171605221800","relation":"同期发生","freshness":"新增事实","judgment":"相关背景，未作价格归因","confidence":"低"},{"time":"2026-11-30 17:16","title":"挪威国家石油公司：约翰·卡斯特伯格油田开始恢复增产以来，已有一批原油完成装船。","url":"https://flash.jin10.com/detail/20261130171646408800","relation":"同期发生","freshness":"新增事实","judgment":"相关背景，未作价格归因","confidence":"低"}],"interpretation":"","judgment":"相关背景，未作价格归因","confidence":"低"},{"key":"event-20261130t1800-20261130t1855","kind":"unexplained","start":"2026-11-30 18:00","end":"2026-11-30 18:55","time_range":"北京时间 18:00–18:55","direction":"下跌","cumulative":"-3.50%","max_30m":"-3.40%","pct_5m":"-0.11%","pct_15m":"-0.34%","pct_30m":"-3.40%","pct_60m":"-3.45%","news":[{"time":"2026-11-30 18:18","title":"日本首相高市早苗：在原油方面，日本正推进采购来源多元化，减少对经由霍尔木兹海峡运输的原油的依赖。预计12月原油采购量也将达到往年正常月份水平的约100%。因此，11月日本政府也决定不启动国家石油储备释放。","url":"https://flash.jin10.com/detail/20261130181836634800","relation":"同期发生","freshness":"新增事实","judgment":"相关背景，未作价格归因","confidence":"低"},{"time":"2026-11-30 18:53","title":"英国海上贸易行动办公室：收到一份延迟报告，阿曼利马东北方向13海里处发生一起事件。一艘油轮在驶出霍尔木兹海峡途中，左舷遭到不明弹射物击中。目前尚未收到人员伤亡或环境影响的报告。","url":"https://flash.jin10.com/detail/20261130185306528800","relation":"同期发生","freshness":"新增事实","judgment":"相关背景，未作价格归因","confidence":"低"}],"interpretation":"","judgment":"相关背景，未作价格归因","confidence":"低"},{"key":"event-20261130t2220-20261130t2300","kind":"unexplained","start":"2026-11-30 22:20","end":"2026-11-30 23:00","time_range":"北京时间 22:20–23:00","direction":"下跌","cumulative":"-0.51%","max_30m":"-0.64%","pct_5m":"+0.09%","pct_15m":"-0.36%","pct_30m":"-0.64%","pct_60m":"-0.18%","news":[{"time":"2026-11-30 22:29","title":"英国海上贸易行动办公室：收到一份延迟报告，称阿曼海塞卜以北6海里处发生一起事件。一艘油轮在驶出霍尔木兹海峡途中遭到不明弹射物击中。目前尚未收到人员伤亡或环境影响的报告。","url":"https://flash.jin10.com/detail/20261130222926911800","relation":"同期发生","freshness":"新增事实","judgment":"相关背景，未作价格归因","confidence":"低"},{"time":"2026-11-30 22:13","title":"分析师下调了对2026年油价的预测，但仍预计布伦特原油均价将超过每桶90美元。中东供应风险持续，削弱了市场对明年全球石油供应过剩加剧的预期。11月对30名经济学家和分析师进行的一项调查显示，2026年布伦特原油期货（LCOc1）...","url":"https://flash.jin10.com/detail/20261130221302157800","relation":"新闻先于价格","freshness":"新增事实","judgment":"相关背景，未作价格归因","confidence":"低"}],"interpretation":"","judgment":"相关背景，未作价格归因","confidence":"低"},{"key":"event-20261130t2355-20261201t0025","kind":"unexplained","start":"2026-11-30 23:55","end":"2026-12-01 00:25","time_range":"北京时间 23:55–00:25","direction":"下跌","cumulative":"-0.53%","max_30m":"-0.53%","pct_5m":"-0.08%","pct_15m":"-0.18%","pct_30m":"-0.53%","pct_60m":"-0.45%","news":[],"interpretation":"","judgment":"暂无法确认","confidence":"低"},{"key":"event-20261201t0255-20261201t0325","kind":"unexplained","start":"2026-12-01 02:55","end":"2026-12-01 03:25","time_range":"北京时间 02:55–03:25","direction":"下跌","cumulative":"-0.51%","max_30m":"-0.51%","pct_5m":"-0.12%","pct_15m":"-0.10%","pct_30m":"-0.51%","pct_60m":"-0.38%","news":[{"time":"2026-12-01 03:21","title":"沙特领导的联军：位于哈米斯穆沙伊特的一处天然气设施遭到了也门胡塞武装的无人机袭击。袭击造成有限火情，未对运营造成影响，也无人员受伤。","url":"https://flash.jin10.com/detail/20261201032139239800","relation":"同期发生","freshness":"新增事实","judgment":"相关背景，未作价格归因","confidence":"低"}],"interpretation":"","judgment":"相关背景，未作价格归因","confidence":"低"}]</script>
+<script type="application/json" id="brent-panel-data">{"presentation_available":true,"panel_groups":[{"key":"event-20261130t0910-20261130t1000","time_range":"09:10–10:00","direction":"上涨","cumulative":"+0.86%","pct_5m":"+0.08%","pct_15m":"+0.06%","pct_30m":"+0.59%","pct_60m":"+0.67%","max_30m":"+0.66%","is_unexplained":true,"interpretation":"新闻或价格窗口覆盖不完整；本段仅为缓存数据复盘，不能确认核心驱动。","news":[]},{"key":"event-20261130t1500-20261130t1530","time_range":"15:00–15:30","direction":"下跌","cumulative":"-0.58%","pct_5m":"-0.12%","pct_15m":"-0.28%","pct_30m":"-0.58%","pct_60m":"-0.54%","max_30m":"-0.58%","is_unexplained":true,"interpretation":"新闻或价格窗口覆盖不完整；本段仅为缓存数据复盘，不能确认核心驱动。","news":[]},{"key":"event-20261130t1545-20261130t1625","time_range":"15:45–16:25","direction":"下跌","cumulative":"-0.70%","pct_5m":"+0.20%","pct_15m":"-0.14%","pct_30m":"-0.53%","pct_60m":"-0.10%","max_30m":"-0.78%","is_unexplained":true,"interpretation":"新闻或价格窗口覆盖不完整；本段仅为缓存数据复盘，不能确认核心驱动。","news":[]},{"key":"event-20261130t1700-20261130t1740","time_range":"17:00–17:40","direction":"上涨","cumulative":"+0.66%","pct_5m":"+0.16%","pct_15m":"+0.12%","pct_30m":"+0.73%","pct_60m":"+0.44%","max_30m":"+0.73%","is_unexplained":true,"interpretation":"新闻或价格窗口覆盖不完整；本段仅为缓存数据复盘，不能确认核心驱动。","news":[]},{"key":"event-20261130t1800-20261130t1855","time_range":"18:00–18:55","direction":"下跌","cumulative":"-3.50%","pct_5m":"-0.11%","pct_15m":"-0.34%","pct_30m":"-3.40%","pct_60m":"-3.45%","max_30m":"-3.57%","is_unexplained":true,"interpretation":"新闻或价格窗口覆盖不完整；本段仅为缓存数据复盘，不能确认核心驱动。","news":[]},{"key":"event-20261130t2220-20261130t2300","time_range":"22:20–23:00","direction":"下跌","cumulative":"-0.51%","pct_5m":"+0.09%","pct_15m":"-0.36%","pct_30m":"-0.64%","pct_60m":"-0.18%","max_30m":"-0.64%","is_unexplained":true,"interpretation":"新闻或价格窗口覆盖不完整；本段仅为缓存数据复盘，不能确认核心驱动。","news":[]},{"key":"event-20261130t2355-20261201t0025","time_range":"23:55–00:25","direction":"下跌","cumulative":"-0.53%","pct_5m":"-0.08%","pct_15m":"-0.18%","pct_30m":"-0.53%","pct_60m":"-0.45%","max_30m":"-0.53%","is_unexplained":true,"interpretation":"新闻或价格窗口覆盖不完整；本段仅为缓存数据复盘，不能确认核心驱动。","news":[]},{"key":"event-20261201t0255-20261201t0325","time_range":"02:55–03:25","direction":"下跌","cumulative":"-0.51%","pct_5m":"-0.12%","pct_15m":"-0.10%","pct_30m":"-0.51%","pct_60m":"-0.38%","max_30m":"-0.51%","is_unexplained":true,"interpretation":"新闻或价格窗口覆盖不完整；本段仅为缓存数据复盘，不能确认核心驱动。","news":[]}],"unmatched_major_items":[{"id":"20261130102654606800","time":"2026-11-30 10:26","title":"美国中央司令部：将继续密切监控该地区海域，并随时准备维护航行自由。目前，霍尔木兹海峡的主要航运通道仍未发现水雷。","summary":"美国中央司令部：将继续密切监控该地区海域，并随时准备维护航行自由。目前，霍尔木兹海峡的主要航运通道仍未发现水雷。","url":"https://flash.jin10.com/detail/20261130102654606800","impact":"暂未发现可直接匹配的Brent显著异动，需持续关注后续影响。","price_status":"未匹配显著异动","relation":"未匹配显著异动","judgment":"⚠ 重大事件","confidence":"低","reaction_status":"UNCONFIRMED","reaction_status_note":"","event_group_id":"event_group_001","role":"primary","destinations":["⚠ 重大事件"]},{"id":"20261130103903071800","time":"2026-11-30 10:39","title":"巴基斯坦向沙特派兵，胡塞武装称已“积极回应”和平倡议；乌克兰愿沿当前战线停火并启动谈判；欧佩克+将在2027年第一季度维持石油产量目标不变…","summary":"巴基斯坦向沙特派兵，胡塞武装称已“积极回应”和平倡议；乌克兰愿沿当前战线停火并启动谈判；欧佩克+将在2027年第一季度维持石油产量目标不变。当前现货金银多头持续占优，美油多空拉锯，后市情绪如何？欢迎前往“数据库-嘉盛市场晴雨表”查看并订阅...","url":"https://flash.jin10.com/detail/20261130103903071800","impact":"暂未发现可直接匹配的Brent显著异动，需持续关注后续影响。","price_status":"未匹配显著异动","relation":"未匹配显著异动","judgment":"⚠ 重大事件","confidence":"低","reaction_status":"UNCONFIRMED","reaction_status_note":"","event_group_id":"event_group_002","role":"primary","destinations":["⚠ 重大事件"]},{"id":"20261130142338166800","time":"2026-11-30 14:23","title":"雷扎伊：核问题与海峡问题互不关联","summary":"【雷扎伊：核问题与海峡问题互不关联】金十数据11月30日讯，伊朗最高国家安全委员会秘书雷扎伊：核问题与霍尔木兹海峡问题是两个独立议题。伊朗与美国之间存在两个独立议题，一个是霍尔木兹海峡问题，另一个是核问题。美国试图将这两个问题联系起来，但...","url":"https://flash.jin10.com/detail/20261130142338166800","impact":"暂未发现可直接匹配的Brent显著异动，需持续关注后续影响。","price_status":"未匹配显著异动","relation":"未匹配显著异动","judgment":"⚠ 重大事件","confidence":"低","reaction_status":"UNCONFIRMED","reaction_status_note":"","event_group_id":"event_group_003","role":"primary","destinations":["⚠ 重大事件"]},{"id":"20261130145925384800","time":"2026-11-30 14:59","title":"美、布两油短线走低，现分别报84.14美元/桶和91.8美元/桶。消息面上，伊拉克寻求将该国石油日产量配额提高至590万桶。","summary":"美、布两油短线走低，现分别报84.14美元/桶和91.8美元/桶。消息面上，伊拉克寻求将该国石油日产量配额提高至590万桶。","url":"https://flash.jin10.com/detail/20261130145925384800","impact":"暂未发现可直接匹配的Brent显著异动，需持续关注后续影响。","price_status":"未匹配显著异动","relation":"未匹配显著异动","judgment":"⚠ 重大事件","confidence":"低","reaction_status":"UNCONFIRMED","reaction_status_note":"","event_group_id":"event_group_004","role":"primary","destinations":["⚠ 重大事件"]},{"id":"20261130171605221800","time":"2026-11-30 17:16","title":"挪威国家石油公司：约翰·卡斯特伯格（Johan Castberg）油田的产量于上周五开始逐步回升，向油轮装载原油的作业也已恢复。","summary":"挪威国家石油公司：约翰·卡斯特伯格（Johan Castberg）油田的产量于上周五开始逐步回升，向油轮装载原油的作业也已恢复。","url":"https://flash.jin10.com/detail/20261130171605221800","impact":"暂未发现可直接匹配的Brent显著异动，需持续关注后续影响。","price_status":"未匹配显著异动","relation":"未匹配显著异动","judgment":"⚠ 重大事件","confidence":"低","reaction_status":"UNCONFIRMED","reaction_status_note":"","event_group_id":"event_group_005","role":"primary","destinations":["⚠ 重大事件"]},{"id":"20261130185306528800","time":"2026-11-30 18:53","title":"英国海上贸易行动办公室：收到一份延迟报告，阿曼利马东北方向13海里处发生一起事件。一艘油轮在驶出霍尔木兹海峡途中，左舷遭到不明弹射物击中。…","summary":"英国海上贸易行动办公室：收到一份延迟报告，阿曼利马东北方向13海里处发生一起事件。一艘油轮在驶出霍尔木兹海峡途中，左舷遭到不明弹射物击中。目前尚未收到人员伤亡或环境影响的报告。","url":"https://flash.jin10.com/detail/20261130185306528800","impact":"暂未发现可直接匹配的Brent显著异动，需持续关注后续影响。","price_status":"未匹配显著异动","relation":"未匹配显著异动","judgment":"⚠ 重大事件","confidence":"低","reaction_status":"UNCONFIRMED","reaction_status_note":"","event_group_id":"event_group_006","role":"primary","destinations":["⚠ 重大事件"]},{"id":"20261130195953387800","time":"2026-11-30 19:59","title":"消息人士称伊拉克考虑暂停欧佩克成员资格或退出该组织","summary":"【消息人士称伊拉克考虑暂停欧佩克成员资格或退出该组织】金十数据11月30日讯，据路透援引三名知情人士周一表示，伊拉克在石油产能评估问题上与欧佩克实际领导者沙特发生争执后，正考虑暂停其欧佩克成员资格，或彻底退出该组织。产能评估是欧佩克周日最...","url":"https://flash.jin10.com/detail/20261130195953387800","impact":"暂未发现可直接匹配的Brent显著异动，需持续关注后续影响。","price_status":"未匹配显著异动","relation":"未匹配显著异动","judgment":"⚠ 重大事件","confidence":"低","reaction_status":"UNCONFIRMED","reaction_status_note":"","event_group_id":"event_group_007","role":"primary","destinations":["⚠ 重大事件"]},{"id":"20261130221302157800","time":"2026-11-30 22:13","title":"分析师下调2026年油价预测，布伦特原油均价仍料高于每桶90美元","summary":"【分析师下调2026年油价预测，布伦特原油均价仍料高于每桶90美元】金十数据11月30日讯，分析师下调了对2026年油价的预测，但仍预计布伦特原油均价将超过每桶90美元。中东供应风险持续，削弱了市场对明年全球石油供应过剩加剧的预期。11月...","url":"https://flash.jin10.com/detail/20261130221302157800","impact":"暂未发现可直接匹配的Brent显著异动，需持续关注后续影响。","price_status":"未匹配显著异动","relation":"未匹配显著异动","judgment":"⚠ 重大事件","confidence":"低","reaction_status":"UNCONFIRMED","reaction_status_note":"","event_group_id":"event_group_008","role":"primary","destinations":["⚠ 重大事件"]},{"id":"20261201032139239800","time":"2026-12-01 03:21","title":"沙特领导的联军：位于哈米斯穆沙伊特的一处天然气设施遭到了也门胡塞武装的无人机袭击。袭击造成有限火情，未对运营造成影响，也无人员受伤。","summary":"沙特领导的联军：位于哈米斯穆沙伊特的一处天然气设施遭到了也门胡塞武装的无人机袭击。袭击造成有限火情，未对运营造成影响，也无人员受伤。","url":"https://flash.jin10.com/detail/20261201032139239800","impact":"暂未发现可直接匹配的Brent显著异动，需持续关注后续影响。","price_status":"未匹配显著异动","relation":"未匹配显著异动","judgment":"⚠ 重大事件","confidence":"低","reaction_status":"UNCONFIRMED","reaction_status_note":"","event_group_id":"event_group_009","role":"primary","destinations":["⚠ 重大事件"]},{"id":"20261201060438677800","time":"2026-12-01 06:04","title":"委内瑞拉媒体：委代表将任欧佩克理事会主席","summary":"【 委内瑞拉媒体：委代表将任欧佩克理事会主席】金十数据12月1日讯，据委内瑞拉通讯社11月30日报道，该国代表将于2027年1月1日起担任石油输出国组织（欧佩克）理事会主席。报道援引委内瑞拉石油部消息称，委石油部副部长、委驻欧佩克理事拉达...","url":"https://flash.jin10.com/detail/20261201060438677800","impact":"暂未发现可直接匹配的Brent显著异动，需持续关注后续影响。","price_status":"未匹配显著异动","relation":"未匹配显著异动","judgment":"⚠ 重大事件","confidence":"低","reaction_status":"UNCONFIRMED","reaction_status_note":"","event_group_id":"event_group_010","role":"primary","destinations":["⚠ 重大事件"]}],"all_day_items":[],"display_summary":{"displayed_news_count":10,"event_group_count":10,"primary_count":10,"material_escalation_count":0,"merged_count":2,"over_30_reason":"","text":"今日展示 10 条重要新闻：10 个独立事件，0 条实质升级；均为通过硬条件的独立事实，未为凑数量加入弱相关新闻。"}}</script>
+</main>
+<script>
+(() => {
+  const panel = document.getElementById('related-news-panel');
+  const panelDataNode = document.getElementById('brent-panel-data');
+  if (!panel || !panelDataNode) return;
+  let panelData = {};
+  try { panelData = JSON.parse(panelDataNode.textContent || '{}'); } catch (error) { panelData = {}; }
+  const panelGroups = Array.isArray(panelData.panel_groups) ? panelData.panel_groups : [];
+  const unmatchedMajorItems = Array.isArray(panelData.unmatched_major_items) ? panelData.unmatched_major_items : [];
+  const allDayItems = Array.isArray(panelData.all_day_items) ? panelData.all_day_items : [];
+  const displaySummary = panelData.display_summary && typeof panelData.display_summary === 'object' ? panelData.display_summary : {};
+  const addText = (tag, className, value) => {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    node.textContent = value || '';
+    return node;
+  };
+  const validJin10Url = (value) => {
+    try {
+      const url = new URL(String(value || ''));
+      return (url.protocol === 'http:' || url.protocol === 'https:')
+        && (url.hostname === 'jin10.com' || url.hostname.endsWith('.jin10.com')) ? url.href : '';
+    } catch (error) {
+      return '';
+    }
+  };
+  const appendNews = (news, attributionLabel = '') => {
+    const entry = document.createElement('article');
+    entry.className = 'news-entry';
+    entry.appendChild(addText('div', 'news-time', (news.time || 'N/A') + ' 北京时间'));
+    entry.appendChild(addText('h5', 'news-title', news.title || '重大新闻'));
+    if (news.summary) entry.appendChild(addText('p', 'news-meta', news.summary));
+    entry.appendChild(addText('p', 'news-meta', '影响说明：' + (news.impact || 'N/A')));
+    entry.appendChild(addText('p', 'news-meta', '价格状态：' + (news.price_status || 'N/A')));
+    entry.appendChild(addText('p', 'news-meta', '反应状态：' + (news.reaction_status || 'UNCONFIRMED')));
+    if (news.reaction_status_note) entry.appendChild(addText('p', 'news-meta', news.reaction_status_note));
+    if (attributionLabel) entry.appendChild(addText('p', 'attribution-line', attributionLabel));
+    const url = validJin10Url(news.url);
+    if (url) {
+      const link = document.createElement('a');
+      link.className = 'news-source-link';
+      link.href = url;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = '查看金十原文 ↗';
+      entry.appendChild(link);
+    }
+    panel.appendChild(entry);
+  };
+  const appendGroup = (group) => {
+    panel.appendChild(addText('h4', 'news-list-heading', (group.time_range || '价格异动') + '｜Brent' + (group.direction || '') + ' ' + (group.cumulative || '')));
+    const summary = document.createElement('div');
+    summary.className = 'event-summary';
+    summary.appendChild(addText('span', '', group.max_30m === 'N/A' ? '最大30分钟：N/A' : '最大30分钟涨跌幅：' + (group.max_30m || 'N/A')));
+    panel.appendChild(summary);
+    const reactions = document.createElement('div');
+    reactions.className = 'event-reactions';
+    [['5分钟', group.pct_5m], ['15分钟', group.pct_15m], ['30分钟', group.pct_30m], ['60分钟', group.pct_60m], ['本轮累计', group.cumulative]].forEach(([label, value]) => {
+      const card = document.createElement('div');
+      card.className = 'event-reaction';
+      card.appendChild(addText('span', '', label));
+      card.appendChild(addText('strong', '', value || 'N/A'));
+      reactions.appendChild(card);
+    });
+    panel.appendChild(reactions);
+    const news = Array.isArray(group.news) ? group.news : [];
+    if (group.is_unexplained) {
+      panel.appendChild(addText('p', 'unexplained-message', news.length
+        ? '该段波动原因暂无法确认；以下新闻仅作相关背景，不作价格归因。'
+        : '暂未找到符合条件的金十新闻，原因暂无法确认，需人工继续核查。'));
+    } else if (group.interpretation) {
+      panel.appendChild(addText('p', 'market-interpretation', group.interpretation));
+    }
+    panel.appendChild(addText('h4', 'news-list-heading', group.is_unexplained ? '该时段相关背景（未作价格归因）' : '该时段重要新闻'));
+    if (news.length) news.forEach((item) => appendNews(item, group.is_unexplained ? '相关背景，未作价格归因' : ''));
+    else panel.appendChild(addText('p', 'unexplained-message', '暂未找到符合条件的金十新闻，原因暂无法确认，需人工继续核查。'));
+  };
+  const appendUnmatchedMajorItems = () => {
+    if (!unmatchedMajorItems.length) return;
+    panel.appendChild(addText('h4', 'news-list-heading', '⚠ 重大事件'));
+    unmatchedMajorItems.forEach(appendNews);
+  };
+  const panelByKey = new Map(panelGroups.map((group) => [group.key, group]));
+  const triggers = [...document.querySelectorAll('[data-event-key]')];
+  const clearActive = () => triggers.forEach((item) => item.classList.remove('is-active'));
+  const renderAllDay = () => {
+    clearActive();
+    panel.replaceChildren();
+    panel.appendChild(addText('h3', 'news-panel-title', '全日重要新闻'));
+    if (displaySummary.text) panel.appendChild(addText('p', 'news-display-summary', displaySummary.text));
+    if (allDayItems.length) allDayItems.forEach(appendNews);
+    else if (!unmatchedMajorItems.length) panel.appendChild(addText('p', 'unexplained-message', '本窗口暂无符合展示口径的新闻。'));
+    appendUnmatchedMajorItems();
+  };
+  const buildAllDayButton = () => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'all-day-button';
+    button.textContent = '查看全日重要新闻';
+    button.addEventListener('click', renderAllDay);
+    return button;
+  };
+  const showGroup = (key) => {
+    const group = panelByKey.get(key);
+    if (!group) return;
+    clearActive();
+    triggers.filter((item) => item.getAttribute('data-event-key') === key).forEach((item) => item.classList.add('is-active'));
+    panel.replaceChildren();
+    panel.appendChild(buildAllDayButton());
+    appendGroup(group);
+  };
+  if (panelData.presentation_available) {
+    triggers.forEach((trigger) => {
+      const show = () => showGroup(trigger.getAttribute('data-event-key') || '');
+      trigger.addEventListener('click', show);
+      trigger.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          show();
+        }
+      });
+    });
+    renderAllDay();
+    return;
+  }
+  const dataNode = document.getElementById('brent-event-data');
+  if (!dataNode) return;
+  let events = [];
+  try { events = JSON.parse(dataNode.textContent || '[]'); } catch (error) { events = []; }
+  const byKey = new Map(events.map((item) => [item.key, item]));
+  const showEvent = (trigger) => {
+    const item = byKey.get(trigger.getAttribute('data-event-key') || '');
+    if (!item) return;
+    clearActive();
+    trigger.classList.add('is-active');
+    panel.replaceChildren();
+    const heading = addText('h3', 'news-panel-title', item.time_range + '｜Brent' + item.direction + ' ' + item.cumulative);
+    panel.appendChild(heading);
+    if(item.kind==='unexplained'){
+      const backgroundNews = Array.isArray(item.news) ? item.news : [];
+      panel.appendChild(addText('p', 'unexplained-message', backgroundNews.length
+        ? '该段波动原因暂无法确认；以下新闻仅作相关背景，不作价格归因。'
+        : '暂未找到符合条件的金十新闻，原因暂无法确认，需人工继续核查。'));
+      panel.appendChild(addText('p', 'attribution-line', '归因：暂无法确认｜置信度：低'));
+      if (backgroundNews.length) {
+        panel.appendChild(addText('h4', 'news-list-heading', '该时段相关背景（未作价格归因）'));
+        backgroundNews.forEach((news) => {
+          const entry = document.createElement('article');
+          entry.className = 'news-entry';
+          entry.appendChild(addText('div', 'news-time', (news.time || 'N/A') + ' 北京时间'));
+          const title = document.createElement('a');
+          title.className = 'news-title';
+          title.href = news.url;
+          title.target = '_blank';
+          title.rel = 'noopener noreferrer';
+          title.textContent = news.title;
+          entry.appendChild(title);
+          entry.appendChild(addText('p', 'news-meta', '时间关系：' + news.relation + '｜信息新鲜度：' + news.freshness));
+          entry.appendChild(addText('p', 'attribution-line', '相关背景，未作价格归因'));
+          panel.appendChild(entry);
+        });
+      }
+      return;
+    }
+    const summary=document.createElement('div');
+    summary.className = 'event-summary';
+    summary.appendChild(addText('span', '', item.max_30m === 'N/A' ? '最大30分钟：N/A' : '最大30分钟涨跌幅：' + item.max_30m));
+    panel.appendChild(summary);
+    const reactions = document.createElement('div');
+    reactions.className = 'event-reactions';
+    [['5分钟', item.pct_5m], ['15分钟', item.pct_15m], ['30分钟', item.pct_30m], ['60分钟', item.pct_60m], ['本轮累计', item.cumulative]].forEach(([label, value]) => {
+      const card = document.createElement('div');
+      card.className = 'event-reaction';
+      card.appendChild(addText('span', '', label));
+      card.appendChild(addText('strong', '', value));
+      reactions.appendChild(card);
+    });
+    panel.appendChild(reactions);
+    panel.appendChild(addText('h4', 'news-list-heading', '该时段正式入选新闻'));
+    item.news.forEach((news, index) => {
+      const entry = document.createElement('article');
+      entry.className = 'news-entry';
+      if (index >= 2) entry.hidden = true;
+      entry.appendChild(addText('div', 'news-time', (news.time || 'N/A') + ' 北京时间'));
+      const title = document.createElement('a');
+      title.className = 'news-title';
+      title.href = news.url;
+      title.target = '_blank';
+      title.rel = 'noopener noreferrer';
+      title.textContent = news.title;
+      entry.appendChild(title);
+      entry.appendChild(addText('p', 'news-meta', '时间关系：' + news.relation + '｜信息新鲜度：' + news.freshness));
+      const link = document.createElement('a');
+      link.className = 'news-source-link';
+      link.href = news.url;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = '查看金十原文 ↗';
+      entry.appendChild(link);
+      panel.appendChild(entry);
+    });
+    if (item.news.length > 2) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'news-expand';
+      button.textContent = '展开全部';
+      button.addEventListener('click', () => {
+        const hidden = button.textContent === '展开全部';
+        panel.querySelectorAll('.news-entry').forEach((entry, index) => {
+          if (index >= 2) entry.hidden = !hidden;
+        });
+        button.textContent = hidden ? '收起' : '展开全部';
+      });
+      panel.appendChild(button);
+    }
+    if (item.interpretation) panel.appendChild(addText('p', 'market-interpretation', item.interpretation));
+    panel.appendChild(addText('p', 'attribution-line', '归因：' + item.judgment + '｜置信度：' + item.confidence));
+  };
+  triggers.forEach((trigger) => {
+    trigger.addEventListener('click', () => showEvent(trigger));
+    trigger.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        showEvent(trigger);
+      }
+    });
+  });
+})();
+</script>
+</body></html>
